@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
-import { Droplet, MapPin, Calendar, FileText, Search, Truck, User, TrendingUp, X, Trash2, Edit2, Map, LayoutGrid, List } from 'lucide-react';
+import { Droplet, MapPin, Calendar, FileText, Search, Truck, User, TrendingUp, X, Trash2, Edit2, Map, LayoutGrid, List, Gauge } from 'lucide-react';
 
 const US_STATES = [
   'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 
@@ -187,6 +187,9 @@ export default function AdminFuelLogs() {
   };
 
   const iftaData = getIftaData();
+  const totalIftaMiles = iftaData.reduce((acc, [, data]) => acc + data.distance, 0);
+  const totalLogsMiles = finalLogs.reduce((acc, l) => acc + (l.distance || 0), 0);
+  const displayedMiles = activeTab === 'ifta' ? totalIftaMiles : totalLogsMiles;
 
   return (
     <div className="h-full flex flex-col gap-6 relative">
@@ -198,7 +201,7 @@ export default function AdminFuelLogs() {
       </header>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-3 gap-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
         <div className="glass-panel p-6 flex items-center justify-between">
           <div>
             <div className="text-gray-400 text-sm font-semibold mb-1">Total Fuel Expenses</div>
@@ -216,6 +219,16 @@ export default function AdminFuelLogs() {
           </div>
           <div className="w-12 h-12 rounded-2xl bg-primary/20 text-primary flex items-center justify-center">
              <TrendingUp className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="glass-panel p-6 flex items-center justify-between">
+          <div>
+            <div className="text-gray-400 text-sm font-semibold mb-1">Total Miles Driven</div>
+            <div className="text-3xl font-bold text-white">{displayedMiles.toLocaleString()} <span className="text-lg text-gray-500">mi</span></div>
+          </div>
+          <div className="w-12 h-12 rounded-2xl bg-purple-500/20 text-purple-400 flex items-center justify-center">
+             <Gauge className="w-6 h-6" />
           </div>
         </div>
 

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from 'react';
-import { Building, ShieldAlert, ShieldCheck, FileText, UploadCloud, Bell, AlertTriangle, CheckCircle2, Clock, Mail, Smartphone, Search, Users, Edit } from 'lucide-react';
+import { Building, ShieldAlert, ShieldCheck, FileText, UploadCloud, Bell, AlertTriangle, CheckCircle2, Clock, Mail, Smartphone, Search, Users, Edit, Trash2, ExternalLink } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
 // Removing mock data
@@ -111,11 +111,23 @@ export default function AdminPage() {
   }
 
   async function handleDeleteDoc(id: string, url: string) {
-     if (!confirm("Delete this document?")) return;
-     const filePath = `company/${url.split('/').pop()}`;
-     await supabase.storage.from('documents').remove([filePath]);
-     await supabase.from('documents').delete().eq('id', id);
-     fetchDocs();
+     if (!confirm("Are you sure you want to delete this document?")) return;
+     try {
+       if (url && url.includes('/documents/')) {
+         const parts = url.split('/documents/');
+         if (parts[1]) {
+           await supabase.storage.from('documents').remove([parts[1]]);
+         }
+       }
+     } catch (e) {
+       console.error("Storage remove error:", e);
+     }
+     const { error } = await supabase.from('documents').delete().eq('id', id);
+     if (error) {
+       alert("Error deleting document: " + error.message);
+     } else {
+       fetchDocs();
+     }
   }
 
   async function handleEditSave() {
@@ -208,17 +220,33 @@ export default function AdminPage() {
                 {radarDocs.sort((a,b) => a.daysLeft - b.daysLeft).map(doc => (
                   <tr key={doc.id} className="hover:bg-white/5 transition">
                     <td className="py-4 font-bold flex items-center">
-                      <FileText className="w-4 h-4 mr-3 text-gray-400" />
-                      {doc.notes || doc.doc_type}
+                      <FileText className="w-4 h-4 mr-3 text-gray-400 shrink-0" />
+                      {doc.file_url ? (
+                        <a href={doc.file_url} target="_blank" rel="noreferrer" className="hover:text-primary transition inline-flex items-center group">
+                          <span>{doc.notes || doc.doc_type}</span>
+                          <ExternalLink className="w-3.5 h-3.5 ml-1.5 opacity-0 group-hover:opacity-100 text-primary transition" />
+                        </a>
+                      ) : (
+                        <span>{doc.notes || doc.doc_type}</span>
+                      )}
                     </td>
                     <td className="py-4 text-gray-300">
                       <span className="bg-white/10 px-2 py-1 rounded text-xs uppercase tracking-wider">{doc.entity_type} {doc.entity_id && doc.entity_id !== '00000000-0000-0000-0000-000000000000' ? doc.entity_id.split('-')[0] : ''}</span>
                     </td>
                     <td className="py-4 font-mono text-sm">{doc.expiration_date || doc.expiry_date}</td>
                     <td className="py-4 text-right">
-                      {doc.status === 'ok' && <span className="text-success bg-success/10 px-3 py-1 rounded-full text-xs font-bold inline-flex items-center"><CheckCircle2 className="w-3 h-3 mr-1"/> Valid ({doc.daysLeft} days)</span>}
-                      {doc.status === 'warning' && <span className="text-warning bg-warning/10 px-3 py-1 rounded-full text-xs font-bold inline-flex items-center"><Clock className="w-3 h-3 mr-1"/> Renew Soon ({doc.daysLeft} days)</span>}
-                      {doc.status === 'critical' && <span className="text-red-500 bg-red-500/10 px-3 py-1 rounded-full text-xs font-bold inline-flex items-center animate-pulse"><AlertTriangle className="w-3 h-3 mr-1"/> Action Required ({doc.daysLeft} days)</span>}
+                      <div className="flex items-center justify-end space-x-3">
+                        {doc.status === 'ok' && <span className="text-success bg-success/10 px-3 py-1 rounded-full text-xs font-bold inline-flex items-center"><CheckCircle2 className="w-3 h-3 mr-1"/> Valid ({doc.daysLeft} days)</span>}
+                        {doc.status === 'warning' && <span className="text-warning bg-warning/10 px-3 py-1 rounded-full text-xs font-bold inline-flex items-center"><Clock className="w-3 h-3 mr-1"/> Renew Soon ({doc.daysLeft} days)</span>}
+                        {doc.status === 'critical' && <span className="text-red-500 bg-red-500/10 px-3 py-1 rounded-full text-xs font-bold inline-flex items-center animate-pulse"><AlertTriangle className="w-3 h-3 mr-1"/> Action Required ({doc.daysLeft} days)</span>}
+                        <button 
+                          onClick={() => handleDeleteDoc(doc.id, doc.file_url)}
+                          title="Delete Document"
+                          className="text-gray-500 hover:text-red-400 p-1.5 rounded-lg hover:bg-white/10 transition"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
