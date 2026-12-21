@@ -308,17 +308,64 @@ export default function DriverApp() {
     setShowGpsModal(true);
   };
 
-  const getNavUrl = (app: string, address: string) => {
-    const encoded = encodeURIComponent(address);
-    switch(app) {
-      case 'google': return `https://www.google.com/maps/dir/?api=1&destination=${encoded}`;
-      case 'waze': return `https://waze.com/ul?q=${encoded}&navigate=yes`;
-      case 'apple': return `http://maps.apple.com/?daddr=${encoded}`;
-      case 'sygic': return `com.sygic.aura://search|${encoded}|drive`;
-      case 'hammer': return `https://hammerapp.com/app/route/current-location/${encoded}`;
-      case 'truckerpath': return `truckerpath://`; // TruckerPath requires lat/lng, falling back to app launch
-      default: return '#';
+  const copyNavAddress = async (address: string) => {
+    if (!address || typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(address);
+    } catch {
+      // Ignore clipboard failures so external navigation still proceeds
     }
+  };
+
+  const getNavApps = (address: string) => {
+    const encoded = encodeURIComponent(address);
+    return [
+      {
+        id: 'google',
+        name: 'Google Maps',
+        subtitle: null as string | null,
+        url: `https://www.google.com/maps/dir/?api=1&destination=${encoded}`,
+        iconBg: 'bg-white',
+        icon: <Map className="w-6 h-6 text-blue-500" />,
+        copyAddress: false,
+      },
+      {
+        id: 'apple',
+        name: 'Apple Maps',
+        subtitle: null as string | null,
+        url: `https://maps.apple.com/?daddr=${encoded}`,
+        iconBg: 'bg-black border border-white/20',
+        icon: <Navigation className="w-5 h-5 text-white" />,
+        copyAddress: false,
+      },
+      {
+        id: 'navfortruck',
+        name: 'Nav for Truck',
+        subtitle: 'Copies address & opens app',
+        url: 'https://app.navfortruck.com/',
+        iconBg: 'bg-emerald-500/20 border border-emerald-500/40',
+        icon: <Truck className="w-5 h-5 text-emerald-400" />,
+        copyAddress: true,
+      },
+      {
+        id: 'truckerguide',
+        name: 'Trucker Guide',
+        subtitle: 'Copies address & opens app',
+        url: 'https://truckerguideapp.com/',
+        iconBg: 'bg-orange-500/20 border border-orange-500/40',
+        icon: <Truck className="w-5 h-5 text-orange-400" />,
+        copyAddress: true,
+      },
+      {
+        id: 'truckmaps',
+        name: 'Truck Maps',
+        subtitle: null as string | null,
+        url: `https://truckmap.com/map?destination=${encoded}`,
+        iconBg: 'bg-[#0A3D69]',
+        icon: <MapPin className="w-5 h-5 text-white" />,
+        copyAddress: true,
+      },
+    ];
   };
 
   const handleUpdateHos = async () => {
@@ -674,47 +721,29 @@ export default function DriverApp() {
               <h3 className="text-center font-bold text-lg mb-6">Choose Navigation App</h3>
               
               <div className="space-y-3">
-                 <a href={getNavUrl('google', navAddress)} target="_blank" rel="noreferrer" onClick={() => setShowGpsModal(false)} className="w-full flex items-center p-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl transition">
-                    <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center mr-4 p-2">
-                       <Map className="w-6 h-6 text-blue-500" />
-                    </div>
-                    <span className="font-bold text-lg">Google Maps</span>
-                 </a>
-                 
-                 <a href={getNavUrl('waze', navAddress)} target="_blank" rel="noreferrer" onClick={() => setShowGpsModal(false)} className="w-full flex items-center p-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl transition">
-                    <div className="w-10 h-10 bg-[#33ccff] rounded-full flex items-center justify-center mr-4">
-                       <MapPin className="w-6 h-6 text-white" />
-                    </div>
-                    <span className="font-bold text-lg">Waze</span>
-                 </a>
-                 
-                 <a href={getNavUrl('apple', navAddress)} target="_blank" rel="noreferrer" onClick={() => setShowGpsModal(false)} className="w-full flex items-center p-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl transition">
-                    <div className="w-10 h-10 bg-black border border-white/20 rounded-full flex items-center justify-center mr-4">
-                       <Navigation className="w-5 h-5 text-white" />
-                    </div>
-                    <span className="font-bold text-lg">Apple Maps</span>
-                 </a>
-
-                 <a href={getNavUrl('sygic', navAddress)} target="_blank" rel="noreferrer" onClick={() => setShowGpsModal(false)} className="w-full flex items-center p-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl transition">
-                    <div className="w-10 h-10 bg-gradient-to-r from-blue-500 to-teal-400 rounded-full flex items-center justify-center mr-4">
-                       <Navigation className="w-5 h-5 text-white" />
-                    </div>
-                    <span className="font-bold text-lg">Sygic Truck Navigation</span>
-                 </a>
-
-                 <a href={getNavUrl('truckerpath', navAddress)} target="_blank" rel="noreferrer" onClick={() => setShowGpsModal(false)} className="w-full flex items-center p-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl transition">
-                    <div className="w-10 h-10 bg-[#0A3D69] rounded-full flex items-center justify-center mr-4">
-                       <Truck className="w-5 h-5 text-white" />
-                    </div>
-                    <span className="font-bold text-lg">Trucker Path</span>
-                 </a>
-
-                 <a href={getNavUrl('hammer', navAddress)} target="_blank" rel="noreferrer" onClick={() => setShowGpsModal(false)} className="w-full flex items-center p-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl transition">
-                    <div className="w-10 h-10 bg-orange-500 rounded-full flex items-center justify-center mr-4">
-                       <Truck className="w-5 h-5 text-white" />
-                    </div>
-                    <span className="font-bold text-lg">Hammer App</span>
-                 </a>
+                 {getNavApps(navAddress).map((app) => (
+                   <a
+                     key={app.id}
+                     href={app.url}
+                     target="_blank"
+                     rel="noreferrer"
+                     onClick={() => {
+                       if (app.copyAddress) copyNavAddress(navAddress);
+                       setShowGpsModal(false);
+                     }}
+                     className="w-full flex items-center p-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl transition"
+                   >
+                     <div className={`w-10 h-10 ${app.iconBg} rounded-full flex items-center justify-center mr-4 p-2`}>
+                       {app.icon}
+                     </div>
+                     <div className="flex flex-col">
+                       <span className="font-bold text-lg">{app.name}</span>
+                       {app.subtitle && (
+                         <span className="text-xs text-gray-400">{app.subtitle}</span>
+                       )}
+                     </div>
+                   </a>
+                 ))}
               </div>
 
               <button onClick={() => setShowGpsModal(false)} className="w-full mt-6 py-4 bg-white/5 hover:bg-white/10 text-white font-bold rounded-2xl transition">Cancel</button>
