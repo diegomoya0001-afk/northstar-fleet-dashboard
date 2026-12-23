@@ -91,6 +91,8 @@ export default function DriverApp() {
   // GPS Navigation States
   const [showGpsModal, setShowGpsModal] = useState(false);
   const [navAddress, setNavAddress] = useState('');
+  const [coordsByAddress, setCoordsByAddress] = useState<Record<string, { lat: number; lng: number }>>({});
+  const coordsRef = useRef<Record<string, { lat: number; lng: number }>>({});
 
   // Security States
   const [showSecurityModal, setShowSecurityModal] = useState(false);
@@ -158,6 +160,7 @@ export default function DriverApp() {
 
     if (!error && data) {
       setActiveLoads(data);
+      prefetchStopCoords(data);
     } else {
       setActiveLoads([]);
     }
@@ -303,9 +306,92 @@ export default function DriverApp() {
     target.value = '';
   };
 
+  const mergeCoords = (incoming?: Record<string, { lat: number; lng: number } | null>) => {
+    if (!incoming) return;
+    let changed = false;
+    const next = { ...coordsRef.current };
+    for (const [addr, coord] of Object.entries(incoming)) {
+      if (coord && Number.isFinite(coord.lat) && Number.isFinite(coord.lng)) {
+        const prev = next[addr];
+        if (!prev || prev.lat !== coord.lat || prev.lng !== coord.lng) {
+          next[addr] = coord;
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      coordsRef.current = next;
+      setCoordsByAddress(next);
+    }
+  };
+
+  const prefetchStopCoords = async (loads: any[]) => {
+    const addresses = new Set<string>();
+    for (const load of loads) {
+      if (Array.isArray(load.stops)) {
+        for (const stop of load.stops) {
+          const addr = String(stop?.address || stop?.location || '').trim();
+          if (addr && !coordsRef.current[addr]) addresses.add(addr);
+        }
+      }
+      for (const field of [load.pickup_address || load.pickup_location, load.delivery_address || load.delivery_location]) {
+        const addr = String(field || '').trim();
+        if (addr && !coordsRef.current[addr]) addresses.add(addr);
+      }
+    }
+    if (addresses.size === 0) return;
+    try {
+      const res = await fetch('/api/geocode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ addresses: Array.from(addresses) }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        mergeCoords(data?.results);
+      }
+    } catch {
+      // Non-blocking: handleOpenNav also retries geocoding when modal opens
+    }
+  };
+
   const handleOpenNav = (address: string) => {
-    setNavAddress(address);
+    const trimmed = (address || '').trim();
+    setNavAddress(trimmed);
     setShowGpsModal(true);
+
+    if (trimmed && !coordsRef.current[trimmed]) {
+      fetch(`/api/geocode?address=${encodeURIComponent(trimmed)}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((coord) => {
+          if (coord && Number.isFinite(coord.lat) && Number.isFinite(coord.lng)) {
+            mergeCoords({ [trimmed]: coord });
+          }
+        })
+        .catch(() => {
+          // Falls back to ?gimport= search inside Nav for Truck
+        });
+    }
+  };
+
+  const isNativeMobileBrowser = (): boolean => {
+    if (typeof navigator === 'undefined') return false;
+    const ua = navigator.userAgent || '';
+    const isTouchMac = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+    return /iPad|iPhone|iPod|Android/i.test(ua) || isTouchMac;
+  };
+
+  const buildNavForTruckUrl = (address: string): string => {
+    const trimmed = (address || '').trim();
+    const coord = coordsByAddress[trimmed];
+    const goPath = coord
+      ? `/go?dest=${coord.lat.toFixed(6)},${coord.lng.toFixed(6)}&title=${encodeURIComponent(trimmed)}`
+      : `/go?gimport=${encodeURIComponent(trimmed)}`;
+
+    if (isNativeMobileBrowser()) {
+      return `badassnav://open?next=${encodeURIComponent(goPath)}`;
+    }
+    return `https://app.navfortruck.com${goPath}`;
   };
 
   const copyNavAddress = async (address: string) => {
@@ -319,6 +405,9 @@ export default function DriverApp() {
 
   const getNavApps = (address: string) => {
     const encoded = encodeURIComponent(address);
+    const trimmed = (address || '').trim();
+    const hasCoords = Boolean(coordsByAddress[trimmed]);
+    const isMobile = isNativeMobileBrowser();
     return [
       {
         id: 'google',
@@ -328,6 +417,7 @@ export default function DriverApp() {
         iconBg: 'bg-white',
         icon: <Map className="w-6 h-6 text-blue-500" />,
         copyAddress: false,
+        openInNewTab: true,
       },
       {
         id: 'apple',
@@ -337,15 +427,21 @@ export default function DriverApp() {
         iconBg: 'bg-black border border-white/20',
         icon: <Navigation className="w-5 h-5 text-white" />,
         copyAddress: false,
+        openInNewTab: true,
       },
       {
         id: 'navfortruck',
         name: 'Nav for Truck',
-        subtitle: 'Copies address & opens app',
-        url: 'https://app.navfortruck.com/',
+        subtitle: hasCoords
+          ? isMobile
+            ? 'Opens installed app directly to destination'
+            : 'Opens route directly to destination'
+          : 'Opens app & searches destination',
+        url: buildNavForTruckUrl(trimmed),
         iconBg: 'bg-emerald-500/20 border border-emerald-500/40',
         icon: <Truck className="w-5 h-5 text-emerald-400" />,
         copyAddress: true,
+        openInNewTab: !isMobile,
       },
       {
         id: 'truckerguide',
@@ -355,6 +451,7 @@ export default function DriverApp() {
         iconBg: 'bg-orange-500/20 border border-orange-500/40',
         icon: <Truck className="w-5 h-5 text-orange-400" />,
         copyAddress: true,
+        openInNewTab: true,
       },
       {
         id: 'truckmaps',
@@ -364,6 +461,7 @@ export default function DriverApp() {
         iconBg: 'bg-[#0A3D69]',
         icon: <MapPin className="w-5 h-5 text-white" />,
         copyAddress: true,
+        openInNewTab: true,
       },
     ];
   };
@@ -725,8 +823,8 @@ export default function DriverApp() {
                    <a
                      key={app.id}
                      href={app.url}
-                     target="_blank"
-                     rel="noreferrer"
+                     target={app.openInNewTab ? '_blank' : undefined}
+                     rel={app.openInNewTab ? 'noreferrer' : undefined}
                      onClick={() => {
                        if (app.copyAddress) copyNavAddress(navAddress);
                        setShowGpsModal(false);
